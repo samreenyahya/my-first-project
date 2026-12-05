@@ -4,22 +4,25 @@ const pool = require('../db');
 
 describe('POST /users Integration Test', () => {
   beforeAll(async () => {
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS users (
-        id SERIAL PRIMARY KEY,
-        name VARCHAR(100) NOT NULL,
-        email VARCHAR(100) UNIQUE NOT NULL,
-        password VARCHAR(100) NOT NULL
-      );
-    `);
+    try {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS users (
+          id SERIAL PRIMARY KEY,
+          name VARCHAR(100) NOT NULL,
+          email VARCHAR(100) UNIQUE NOT NULL,
+          password VARCHAR(100) NOT NULL
+        );
+      `);
+    } catch (err) {
+      if (err.code !== '23505') throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
   });
 
-  // Clean up test data after each test
   afterEach(async () => {
     await pool.query('DELETE FROM users;');
   });
 
-  // Close database connection after tests finish
   afterAll(async () => {
     await pool.end();
   });
@@ -31,18 +34,15 @@ describe('POST /users Integration Test', () => {
       password: 'SecurePassword123',
     };
 
-    // Send POST request to /users
     const response = await request(app)
       .post('/users')
       .send(newUser)
       .expect(201);
 
-    // Check API response
     expect(response.body).toHaveProperty('id');
     expect(response.body.name).toBe(newUser.name);
     expect(response.body.email).toBe(newUser.email);
 
-    // Verify directly in PostgreSQL database (No Mocking)
     const dbResult = await pool.query('SELECT * FROM users WHERE email = $1', [newUser.email]);
     expect(dbResult.rows.length).toBe(1);
     expect(dbResult.rows[0].name).toBe(newUser.name);
